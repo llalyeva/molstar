@@ -4,10 +4,9 @@
  * @author Dušan Veľký <dvelky@mail.muni.cz>
  */
 
-import { ShapeRepresentation3D } from '@molstar/plugin/state/transforms/shape/representation';
 import { PluginContext } from '@molstar/plugin/context';
-import type { ChannelsDBdata, Tunnel, TunnelDB } from './data-model.js';
-import { TunnelsFromRawData, SelectTunnel, TunnelShapeProvider, TunnelFromRawData } from './representation.js';
+import { type ChannelsDBdata, type Tunnel, type TunnelDB, tunnelFromChannelsDB } from './data-model.js';
+import { addTunnelRepresentations, SelectTunnel, TunnelFromRawData, TunnelsFromRawData } from './representation.js';
 
 export const DB_URL = 'https://channelsdb2.biodata.ceitec.cz/api/channels/';
 export const SUB_DB = 'pdb';
@@ -24,17 +23,12 @@ export async function runVisualizeTunnels(plugin: PluginContext, url: string = U
   Object.entries(response.Channels as ChannelsDBdata).forEach(([key, values]) => {
     if (values.length > 0) {
       values.forEach((item: TunnelDB) => {
-        tunnels.push({ data: item.Profile, props: { id: item.Id, type: item.Type } });
+        tunnels.push(tunnelFromChannelsDB(item));
       });
     }
   });
 
-  update
-    .toRoot()
-    .apply(TunnelsFromRawData, { data: tunnels })
-    .apply(SelectTunnel)
-    .apply(TunnelShapeProvider)
-    .apply(ShapeRepresentation3D);
+  addTunnelRepresentations(update.toRoot().apply(TunnelsFromRawData, { data: tunnels }).apply(SelectTunnel));
 
   await update.commit();
 }
@@ -46,11 +40,11 @@ export async function runVisualizeTunnel(plugin: PluginContext) {
 
   const tunnel = response.Channels.TransmembranePores_MOLE[0];
 
-  update
-    .toRoot()
-    .apply(TunnelFromRawData, { data: { data: tunnel.Profile, props: { id: tunnel.Id, type: tunnel.Type } } })
-    .apply(TunnelShapeProvider)
-    .apply(ShapeRepresentation3D);
+  addTunnelRepresentations(
+    update.toRoot().apply(TunnelFromRawData, {
+      data: tunnelFromChannelsDB(tunnel),
+    }),
+  );
 
   await update.commit();
 }

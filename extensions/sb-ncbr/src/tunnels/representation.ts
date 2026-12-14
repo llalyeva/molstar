@@ -5,12 +5,19 @@
  */
 
 import { PluginStateObject } from '@molstar/plugin/state/objects';
-import { StateTransformer } from '@molstar/core/state';
+import { ShapeRepresentation3D } from '@molstar/plugin/state/transforms/shape/representation';
+import { type StateBuilder, StateObject, StateTransformer } from '@molstar/core/state';
+import { fillSerial } from '@molstar/core/util/array';
 import { TunnelStateObject, type Tunnel, TunnelShapeParams, TunnelsStateObject } from './data-model.js';
+import { Color } from '@molstar/core/util/color';
 import { ParamDefinition as PD } from '@molstar/core/util/param-definition';
 import { Mesh } from '@molstar/graphics/geo/geometry/mesh/mesh';
+import { Points } from '@molstar/graphics/geo/geometry/points/points';
+import * as ShapeUtils from '@molstar/graphics/geo/shape/shape';
+import { Shape } from '@molstar/model/model/shape';
 import { Task } from '@molstar/core/task';
 import { createTunnelShape, createSpheresShape } from './algorithm.js';
+import { TunnelPointSource } from './point-distance.js';
 
 const Transform = StateTransformer.builderFactory('sb-ncbr-tunnels');
 
@@ -106,3 +113,58 @@ export const TunnelShapeProvider = Transform({
     });
   },
 });
+
+function getTunnelMesh(surface?: StateObject) {
+  if (!PluginStateObject.Shape.Representation3D.is(surface)) return;
+
+  const [loci] = surface.data.repr.getAllLoci();
+  if (Shape.isLoci(loci) && loci.shape.geometry.kind === 'mesh') return loci.shape.geometry as Mesh;
+}
+
+const TunnelSurfacePoints = Transform({
+  name: 'sb-ncbr-tunnel-surface-points',
+  display: { name: 'Tunnel Surface Points' },
+  from: TunnelStateObject,
+  to: PluginStateObject.Shape.Provider,
+  params: { surfaceRef: PD.Text('', { isHidden: true }) },
+})({
+  apply({ params, dependencies }) {
+    const mesh = getTunnelMesh(dependencies?.[params.surfaceRef]);
+    if (!mesh) return StateObject.Null;
+
+    const { vertexBuffer, vertexCount } = mesh;
+    const points = Points.create(
+      vertexBuffer.ref.value.slice(0, 3 * vertexCount),
+      fillSerial(new Float32Array(vertexCount)),
+      vertexCount,
+    );
+    const label = 'Tunnel Surface Points';
+    const shape = ShapeUtils.create(
+      label,
+      TunnelPointSource,
+      points,
+      () => Color(0x1459a6),
+      () => 1,
+      (id) => `Tunnel Surface Point ${id + 1} | Shift-click to measure`,
+    );
+    return new PluginStateObject.Shape.Provider(
+      {
+        label,
+        data: shape,
+        params: Points.Params,
+        geometryUtils: Points.Utils,
+        getShape: (_, data) => data,
+      },
+      { label },
+    );
+  },
+});
+
+export function addTunnelRepresentations(tunnel: StateBuilder.To<TunnelStateObject>) {
+  const surface = tunnel.apply(TunnelShapeProvider).apply(ShapeRepresentation3D);
+  const params = { surfaceRef: surface.ref };
+  const options = { dependsOn: [surface.ref], state: { isGhost: true } };
+  tunnel
+    .apply(TunnelSurfacePoints, params, options)
+    .apply(ShapeRepresentation3D, { pointStyle: 'circle' }, { state: { isHidden: true } });
+}

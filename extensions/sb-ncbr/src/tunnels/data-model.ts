@@ -91,12 +91,21 @@ export interface ChannelsCache {
 
 export interface Tunnel {
   data: Profile[];
+  layers?: LayersInfo[];
   props: {
     highlight_label?: string;
     type?: string;
     id?: string;
     label?: string;
     description?: string;
+  };
+}
+
+export function tunnelFromChannelsDB(item: TunnelDB): Tunnel {
+  return {
+    data: item.Profile,
+    layers: item.Layers?.LayersInfo ?? [],
+    props: { id: item.Id, type: item.Type },
   };
 }
 

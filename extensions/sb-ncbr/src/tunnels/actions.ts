@@ -5,16 +5,15 @@
  */
 
 import { PluginStateObject } from '@molstar/plugin/state/objects';
-import { ShapeRepresentation3D } from '@molstar/plugin/state/transforms/shape/representation';
 import { PluginContext } from '@molstar/plugin/context';
 import { StateAction } from '@molstar/core/state';
 import { Task } from '@molstar/core/task';
 import { Asset } from '@molstar/core/util/assets';
 import { ParamDefinition as PD } from '@molstar/core/util/param-definition';
 import { assertUnreachable } from '@molstar/core/util/type-helpers';
-import type { ChannelsDBdata, Tunnel, TunnelDB } from './data-model.js';
+import { type ChannelsDBdata, type Tunnel, type TunnelDB, tunnelFromChannelsDB } from './data-model.js';
 import { TunnelsServerConfig } from './props.js';
-import { TunnelsFromRawData, SelectTunnel, TunnelShapeProvider } from './representation.js';
+import { addTunnelRepresentations, SelectTunnel, TunnelsFromRawData } from './representation.js';
 
 export const TunnelDownloadServer = {
   channelsdb: PD.EmptyGroup({ label: 'ChannelsDB' }),
@@ -112,17 +111,12 @@ export const DownloadTunnels = StateAction.build({
           Object.entries(response.Channels as ChannelsDBdata).forEach(([key, values]) => {
             if (values.length > 0) {
               values.forEach((item: TunnelDB) => {
-                tunnels.push({ data: item.Profile, props: { id: item.Id, type: item.Type } });
+                tunnels.push(tunnelFromChannelsDB(item));
               });
             }
           });
 
-          update
-            .toRoot()
-            .apply(TunnelsFromRawData, { data: tunnels })
-            .apply(SelectTunnel)
-            .apply(TunnelShapeProvider)
-            .apply(ShapeRepresentation3D);
+          addTunnelRepresentations(update.toRoot().apply(TunnelsFromRawData, { data: tunnels }).apply(SelectTunnel));
 
           await update.commit();
         }

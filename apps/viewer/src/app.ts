@@ -7,6 +7,7 @@
  * @author Adam Midlik <midlik@gmail.com>
  */
 
+import {runVisualizeTunnels} from '../../../extensions/sb-ncbr/src/tunnels/examples.js';
 import '@molstar/query-language/transpilers/all';
 import type { MVSLoadOptions } from '@molstar/mvs/load';
 import {
@@ -80,6 +81,8 @@ export class Viewer {
         plugin.canvas3d?.setProps({ renderer: { backgroundColor } });
       }
     }
+    await runVisualizeTunnels(plugin);
+
     return new Viewer(plugin);
   }
 

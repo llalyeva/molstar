@@ -15,9 +15,10 @@ import type { PluginRegistryEntry } from '@molstar/plugin/spec';
 import { StateObjectRef } from '@molstar/core/state';
 import { getTunnelsConfig, TunnelsDataParams } from './props.js';
 import { ShapeRepresentation3D } from '@molstar/plugin/state/transforms/shape/representation';
-import type { Tunnel, ChannelsDBdata, TunnelDB } from './data-model.js';
+import { type Tunnel, type ChannelsDBdata, type TunnelDB, tunnelFromChannelsDB } from './data-model.js';
 import { TunnelShapeProvider, TunnelFromRawData } from './representation.js';
 import { ColorGenerator } from '@molstar/meshes-extension/mesh-utils';
+import { registerTunnelPointMeasurement } from './point-distance.js';
 
 export const SbNcbrTunnels = PluginBehavior.create<{ autoAttach: boolean }>({
   name: 'sb-ncbr-tunnels',
@@ -27,6 +28,7 @@ export const SbNcbrTunnels = PluginBehavior.create<{ autoAttach: boolean }>({
   },
   ctor: class extends PluginBehavior.Handler<{ autoAttach: boolean }> {
     private unregisterEntry: (() => void) | undefined;
+    private unregisterMeasurement: (() => void) | undefined;
 
     register(): void {
       const entry: PluginRegistryEntry = {
@@ -34,10 +36,13 @@ export const SbNcbrTunnels = PluginBehavior.create<{ autoAttach: boolean }>({
         actions: [DownloadTunnels],
       };
       this.unregisterEntry = this.ctx.register(entry);
+      this.unregisterMeasurement = registerTunnelPointMeasurement(this.ctx);
     }
     unregister() {
       this.unregisterEntry?.();
       this.unregisterEntry = undefined;
+      this.unregisterMeasurement?.();
+      this.unregisterMeasurement = undefined;
     }
   },
   params: () => ({
@@ -79,7 +84,7 @@ export const TunnelsPreset = StructureRepresentationPresetProvider({
     Object.entries(response.Channels as ChannelsDBdata).forEach(([key, values]) => {
       if (values.length > 0) {
         values.forEach((item: TunnelDB) => {
-          tunnels.push({ data: item.Profile, props: { id: item.Id, type: item.Type } });
+          tunnels.push(tunnelFromChannelsDB(item));
         });
       }
     });
